@@ -1,0 +1,35 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-test.sql
+
+  batch:
+    jdbc:
+      initialize-schema: always
+    job:
+      enabled: false
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+backend:
+  api:
+    base-url: http://localhost:8080
+    admin-key: test-key
+
+app:
+  scheduler:
+    enabled: false
+
+batch:
+  schedule:
+    email-jobs: "0 0 9 * * *"
