@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: onetime-batch
+
+  batch:
+    jdbc:
+      initialize-schema: always
+    job:
+      enabled: false  # 스케줄러로 실행하므로 자동 실행 비활성화
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+    open-in-view: false
+
+# 백엔드 API
+backend:
+  api:
+    base-url: http://localhost:8080
+    admin-key: ""
+
+# 배치 스케줄
+batch:
+  schedule:
+    email-jobs: "0 0 9 * * *"  # 매일 오전 9시
+
+# 스케줄러 활성화
+app:
+  scheduler:
+    enabled: true
