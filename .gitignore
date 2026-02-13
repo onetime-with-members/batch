@@ -47,7 +47,8 @@ logs/
 src/main/resources/application-local.yml
 
 ### docs ###
-*.md
+CLAUDE.md
+HANDOFF.md
 /docs
 
 ### Serena ###
