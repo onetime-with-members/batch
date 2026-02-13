@@ -4,7 +4,7 @@ spring:
 
   batch:
     jdbc:
-      initialize-schema: always
+      initialize-schema: never
     job:
       enabled: false  # 스케줄러로 실행하므로 자동 실행 비활성화
 

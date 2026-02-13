@@ -1,7 +1,9 @@
 package server.onetime.batch.constant;
 
 public final class TargetGroup {
-    private TargetGroup() {}
+    private TargetGroup() {
+        throw new UnsupportedOperationException("유틸리티 클래스는 인스턴스화할 수 없습니다");
+    }
 
     public static final String FIRST_EVENT_REMINDER = "first_event_reminder";
     public static final String DORMANT_RETURN = "dormant_return";
