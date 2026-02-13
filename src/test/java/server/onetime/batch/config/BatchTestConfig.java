@@ -1,35 +1,39 @@
 package server.onetime.batch.config;
 
+import static org.mockito.Mockito.*;
+
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
-import server.onetime.batch.dto.EmailSendResult;
-import server.onetime.batch.service.EmailSendService;
-
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import server.onetime.batch.service.EmailContentProvider;
+import server.onetime.batch.service.EmailLogService;
+import server.onetime.batch.service.SesEmailSender;
 
 /**
  * Job 통합 테스트용 공통 설정
- * EmailSendService를 Mock으로 교체하여 실제 API 호출을 차단한다.
+ * SesEmailSender, EmailLogService, EmailContentProvider를 Mock으로 교체하여
+ * 실제 AWS 호출을 차단한다.
  */
 @TestConfiguration
 public class BatchTestConfig {
 
     @Bean
     @Primary
-    public EmailSendService emailSendService() {
-        EmailSendService mock = mock(EmailSendService.class);
-        when(mock.send(any(), anyString()))
-                .thenAnswer(invocation -> {
-                    String targetGroup = invocation.getArgument(1);
-                    @SuppressWarnings("unchecked")
-                    java.util.List<?> targets = invocation.getArgument(0);
-                    return new EmailSendResult(targetGroup, targets.size(), true, null);
-                });
-        return mock;
+    public SesEmailSender sesEmailSender() {
+        return mock(SesEmailSender.class);
+    }
+
+    @Bean
+    @Primary
+    public EmailLogService emailLogService() {
+        return mock(EmailLogService.class);
+    }
+
+    @Bean
+    @Primary
+    public EmailContentProvider emailContentProvider() {
+        EmailContentProvider provider = new EmailContentProvider();
+        return provider;
     }
 }

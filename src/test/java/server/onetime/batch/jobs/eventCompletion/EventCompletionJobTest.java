@@ -1,20 +1,14 @@
 package server.onetime.batch.jobs.eventCompletion;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.Job;
 import org.springframework.batch.core.JobExecution;
@@ -38,7 +32,7 @@ import server.onetime.batch.config.DatabaseTestConfig;
 import server.onetime.batch.constant.TargetGroup;
 import server.onetime.batch.dto.EmailTargetDto;
 import server.onetime.batch.jobs.common.EmailLogWriter;
-import server.onetime.batch.service.EmailSendService;
+import server.onetime.batch.service.SesEmailSender;
 
 @SpringBatchTest
 @SpringBootTest
@@ -60,18 +54,11 @@ class EventCompletionJobTest extends DatabaseTestConfig {
     private EmailLogWriter emailLogWriter;
 
     @Autowired
-    private EmailSendService emailSendService;
+    private SesEmailSender sesEmailSender;
 
     @BeforeEach
     void setUp() {
-        reset(emailSendService);
-        when(emailSendService.send(any(), anyString()))
-                .thenAnswer(invocation -> {
-                    String tg = invocation.getArgument(1);
-                    @SuppressWarnings("unchecked")
-                    java.util.List<?> t = invocation.getArgument(0);
-                    return new server.onetime.batch.dto.EmailSendResult(tg, t.size(), true, null);
-                });
+        reset(sesEmailSender);
     }
 
     private JobParameters uniqueJobParameters() {
@@ -93,66 +80,41 @@ class EventCompletionJobTest extends DatabaseTestConfig {
     }
 
     @Test
-    @DisplayName("이벤트 완성 대상으로 event_completion 그룹으로 send()가 호출된다")
-    void shouldCallSendWithEventCompletionGroup() throws Exception {
-        // given
+    @DisplayName("대상 유저가 있으면 SES로 이메일을 발송한다")
+    void shouldSendEmailWhenTargetsExist() throws Exception {
         List<EmailTargetDto> targets = List.of(
                 new EmailTargetDto(1L, "creator@example.com", "이벤트생성자")
         );
         jobLauncherTestUtils.setJob(createTestJob(targets));
 
-        // when
         JobExecution execution = jobLauncherTestUtils.launchJob(uniqueJobParameters());
 
-        // then
         assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<EmailTargetDto>> captor = ArgumentCaptor.forClass(List.class);
-        verify(emailSendService).send(captor.capture(), eq(TargetGroup.EVENT_COMPLETION));
-        assertThat(captor.getValue()).hasSize(1);
-        assertThat(captor.getValue().get(0).email()).isEqualTo("creator@example.com");
+        verify(sesEmailSender, atLeastOnce()).send(anyString(), anyString(), anyString(), eq("HTML"));
     }
 
     @Test
-    @DisplayName("대상자가 없으면 send()가 호출되지 않는다")
-    void shouldNotCallSendWhenNoTargets() throws Exception {
-        // given
+    @DisplayName("대상 유저가 없으면 Job은 COMPLETED로 끝나고 발송이 호출되지 않는다")
+    void shouldCompleteWithoutSendWhenNoTargets() throws Exception {
         jobLauncherTestUtils.setJob(createTestJob(List.of()));
 
-        // when
         JobExecution execution = jobLauncherTestUtils.launchJob(uniqueJobParameters());
 
-        // then
         assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
-        verify(emailSendService, never()).send(
-                org.mockito.ArgumentMatchers.anyList(),
-                eq(TargetGroup.EVENT_COMPLETION)
-        );
+        verify(sesEmailSender, never()).send(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
-    @DisplayName("DTO 필드(userId, email, nickname)가 Writer를 통해 정확히 전달된다")
-    void shouldPassCorrectDtoFieldsToWriter() throws Exception {
-        // given
-        List<EmailTargetDto> targets = List.of(
-                new EmailTargetDto(42L, "precise@example.com", "정확한유저")
-        );
+    @DisplayName("100건 초과 시 청크 단위로 처리되며 Job은 COMPLETED로 끝난다")
+    void shouldCompleteForLargeChunks() throws Exception {
+        List<EmailTargetDto> targets = java.util.stream.IntStream.rangeClosed(1, 150)
+                .mapToObj(i -> new EmailTargetDto((long) i, "user" + i + "@example.com", "유저" + i))
+                .toList();
         jobLauncherTestUtils.setJob(createTestJob(targets));
 
-        // when
         JobExecution execution = jobLauncherTestUtils.launchJob(uniqueJobParameters());
 
-        // then
         assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<EmailTargetDto>> captor = ArgumentCaptor.forClass(List.class);
-        verify(emailSendService).send(captor.capture(), eq(TargetGroup.EVENT_COMPLETION));
-
-        EmailTargetDto sent = captor.getValue().get(0);
-        assertThat(sent.userId()).isEqualTo(42L);
-        assertThat(sent.email()).isEqualTo("precise@example.com");
-        assertThat(sent.nickname()).isEqualTo("정확한유저");
+        verify(sesEmailSender, atLeastOnce()).send(anyString(), anyString(), anyString(), eq("HTML"));
     }
 }

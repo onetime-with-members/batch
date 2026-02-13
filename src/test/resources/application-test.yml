@@ -21,10 +21,22 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
 
-backend:
-  api:
-    base-url: http://localhost:8080
-    admin-key: test-key
+  cloud:
+    aws:
+      sqs:
+        enabled: false  # 테스트에서 SQS 비활성화
+      credentials:
+        access-key: test
+        secret-key: test
+      region:
+        static: ap-northeast-2
+
+aws:
+  ses:
+    from-email: test@example.com
+    rate-limit-delay-ms: 0
+  sqs:
+    email-queue-name: ""
 
 app:
   scheduler:

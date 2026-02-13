@@ -12,7 +12,14 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 5
 
-backend:
-  api:
-    base-url: ${BACKEND_API_URL}
-    admin-key: ${BACKEND_ADMIN_KEY}
+  cloud:
+    aws:
+      credentials:
+        access-key: ${AWS_ACCESS_KEY_ID}
+        secret-key: ${AWS_SECRET_ACCESS_KEY}
+
+aws:
+  ses:
+    from-email: ${AWS_SES_FROM_EMAIL}
+  sqs:
+    email-queue-name: ${AWS_SQS_EMAIL_QUEUE_NAME}
