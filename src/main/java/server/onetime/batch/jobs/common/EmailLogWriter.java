@@ -7,21 +7,25 @@ import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import server.onetime.batch.dto.EmailSendResult;
+import server.onetime.batch.constant.EmailLogStatus;
 import server.onetime.batch.dto.EmailTargetDto;
-import server.onetime.batch.service.EmailSendService;
+import server.onetime.batch.service.EmailContentProvider;
+import server.onetime.batch.service.EmailLogService;
+import server.onetime.batch.service.SesEmailSender;
 
 /**
  * 공통 Writer 팩토리
  * targetGroup별 Writer 인스턴스 생성
- * 백엔드 send-by-template API 호출 + email_logs 저장은 백엔드 담당
+ * SES 직접 발송 + email_logs 저장
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class EmailLogWriter {
 
-    private final EmailSendService emailSendService;
+    private final SesEmailSender sesEmailSender;
+    private final EmailLogService emailLogService;
+    private final EmailContentProvider emailContentProvider;
 
     public ItemWriter<EmailTargetDto> create(String targetGroup) {
         return chunk -> {
@@ -29,18 +33,22 @@ public class EmailLogWriter {
                     .map(t -> (EmailTargetDto) t)
                     .toList();
 
-            log.info("[{}] 이메일 발송 요청 시작 - {}건", targetGroup, targets.size());
+            log.info("[{}] 이메일 발송 시작 - {}건", targetGroup, targets.size());
 
-            EmailSendResult result = emailSendService.send(targets, targetGroup);
+            for (EmailTargetDto target : targets) {
+                String subject = emailContentProvider.getSubject(targetGroup, target.nickname());
+                String content = emailContentProvider.getContent(targetGroup, target.nickname());
+                try {
+                    sesEmailSender.send(target.email(), subject, content, "HTML");
+                    emailLogService.save(target, targetGroup, subject, content, EmailLogStatus.SENT, null);
 
-            if (!result.success()) {
-                log.error("[{}] 이메일 발송 실패 - {}건, 사유: {}", targetGroup, result.count(), result.errorMessage());
-                throw new RuntimeException(
-                        String.format("[%s] 이메일 발송 실패: %s", targetGroup, result.errorMessage())
-                );
+                    log.debug("[{}] 발송 성공 - userId: {}", targetGroup, target.userId());
+                } catch (Exception e) {
+                    log.error("[{}] 발송 실패 - userId: {}, 사유: {}",
+                            targetGroup, target.userId(), e.getMessage());
+                    emailLogService.save(target, targetGroup, subject, content, EmailLogStatus.FAILED, e.getMessage());
+                }
             }
-
-            log.info("[{}] 이메일 발송 완료 - {}건", targetGroup, result.count());
         };
     }
 }

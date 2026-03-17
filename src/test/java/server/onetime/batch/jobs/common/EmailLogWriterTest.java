@@ -1,141 +1,116 @@
 package server.onetime.batch.jobs.common;
 
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.batch.item.Chunk;
 import org.springframework.batch.item.ItemWriter;
 
+import server.onetime.batch.constant.EmailLogStatus;
 import server.onetime.batch.constant.TargetGroup;
-import server.onetime.batch.dto.EmailSendResult;
 import server.onetime.batch.dto.EmailTargetDto;
-import server.onetime.batch.service.EmailSendService;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import server.onetime.batch.service.EmailContentProvider;
+import server.onetime.batch.service.EmailLogService;
+import server.onetime.batch.service.SesEmailSender;
 
 @ExtendWith(MockitoExtension.class)
+@org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
 @DisplayName("EmailLogWriter 단위 테스트")
 class EmailLogWriterTest {
 
     @Mock
-    private EmailSendService emailSendService;
+    private SesEmailSender sesEmailSender;
+
+    @Mock
+    private EmailLogService emailLogService;
+
+    @Mock
+    private EmailContentProvider emailContentProvider;
 
     @InjectMocks
     private EmailLogWriter emailLogWriter;
+
+    @BeforeEach
+    void setUp() {
+        when(emailContentProvider.getSubject(anyString(), anyString())).thenReturn("테스트 제목");
+        when(emailContentProvider.getContent(anyString(), anyString())).thenReturn("<p>테스트 내용</p>");
+    }
 
     @Nested
     @DisplayName("create() 메서드")
     class CreateMethod {
 
         @Test
-        @DisplayName("create()로 생성한 Writer가 EmailSendService.send()를 호출한다")
-        void create_callsSend() throws Exception {
+        @DisplayName("대상이 있으면 SES 발송 후 SENT로 email_logs를 저장한다")
+        void shouldSendAndSaveWhenTargetsExist() throws Exception {
             // given
             String targetGroup = TargetGroup.FIRST_EVENT_REMINDER;
             ItemWriter<EmailTargetDto> writer = emailLogWriter.create(targetGroup);
 
             List<EmailTargetDto> items = List.of(
                     new EmailTargetDto(1L, "user1@example.com", "사용자1"),
-                    new EmailTargetDto(2L, "user2@example.com", "사용자2"),
-                    new EmailTargetDto(3L, "user3@example.com", "사용자3")
+                    new EmailTargetDto(2L, "user2@example.com", "사용자2")
             );
             Chunk<EmailTargetDto> chunk = new Chunk<>(items);
-
-            when(emailSendService.send(items, targetGroup))
-                    .thenReturn(new EmailSendResult(targetGroup, 3, true, null));
 
             // when
             writer.write(chunk);
 
             // then
-            @SuppressWarnings("unchecked")
-            ArgumentCaptor<List<EmailTargetDto>> captor = ArgumentCaptor.forClass(List.class);
-            verify(emailSendService, times(1)).send(captor.capture(), eq(targetGroup));
-
-            List<EmailTargetDto> captured = captor.getValue();
-            assertThat(captured).hasSize(3);
-            assertThat(captured.get(0).userId()).isEqualTo(1L);
-            assertThat(captured.get(1).email()).isEqualTo("user2@example.com");
-            assertThat(captured.get(2).nickname()).isEqualTo("사용자3");
+            verify(sesEmailSender, times(2)).send(anyString(), anyString(), anyString(), eq("HTML"));
+            verify(emailLogService, times(2)).save(any(EmailTargetDto.class), eq(targetGroup), anyString(), anyString(), eq(EmailLogStatus.SENT), isNull());
         }
 
         @Test
-        @DisplayName("빈 chunk를 write하면 빈 리스트로 send()를 호출한다")
-        void create_emptyChunk() throws Exception {
+        @DisplayName("빈 chunk를 write하면 발송이 호출되지 않는다")
+        void shouldNotSendWhenEmptyChunk() throws Exception {
             // given
             String targetGroup = TargetGroup.DORMANT_RETURN;
             ItemWriter<EmailTargetDto> writer = emailLogWriter.create(targetGroup);
-
             Chunk<EmailTargetDto> emptyChunk = new Chunk<>(List.of());
-
-            when(emailSendService.send(List.of(), targetGroup))
-                    .thenReturn(new EmailSendResult(targetGroup, 0, true, null));
 
             // when
             writer.write(emptyChunk);
 
             // then
-            verify(emailSendService, times(1)).send(List.of(), targetGroup);
+            verify(sesEmailSender, never()).send(anyString(), anyString(), anyString(), anyString());
+            verify(emailLogService, never()).save(any(), anyString(), anyString(), anyString(), anyString(), any());
         }
 
         @Test
-        @DisplayName("서로 다른 targetGroup으로 별도의 Writer를 생성할 수 있다")
-        void create_differentTargetGroups() throws Exception {
+        @DisplayName("SES 발송 실패 시 FAILED로 저장하고 다음 대상으로 계속 진행한다")
+        void shouldSaveFailedAndContinueOnSendError() throws Exception {
             // given
-            ItemWriter<EmailTargetDto> writer1 = emailLogWriter.create(TargetGroup.VIP_THANKS);
-            ItemWriter<EmailTargetDto> writer2 = emailLogWriter.create(TargetGroup.EVENT_COMPLETION);
-
-            List<EmailTargetDto> items = List.of(
-                    new EmailTargetDto(1L, "user@example.com", "유저")
-            );
-
-            when(emailSendService.send(items, TargetGroup.VIP_THANKS))
-                    .thenReturn(new EmailSendResult(TargetGroup.VIP_THANKS, 1, true, null));
-            when(emailSendService.send(items, TargetGroup.EVENT_COMPLETION))
-                    .thenReturn(new EmailSendResult(TargetGroup.EVENT_COMPLETION, 1, true, null));
-
-            // when
-            writer1.write(new Chunk<>(items));
-            writer2.write(new Chunk<>(items));
-
-            // then
-            verify(emailSendService).send(items, TargetGroup.VIP_THANKS);
-            verify(emailSendService).send(items, TargetGroup.EVENT_COMPLETION);
-        }
-
-        @Test
-        @DisplayName("발송 실패 시 RuntimeException을 throw한다")
-        void create_throwsOnFailure() {
-            // given
-            String targetGroup = TargetGroup.FIRST_EVENT_REMINDER;
+            String targetGroup = TargetGroup.VIP_THANKS;
             ItemWriter<EmailTargetDto> writer = emailLogWriter.create(targetGroup);
 
             List<EmailTargetDto> items = List.of(
-                    new EmailTargetDto(1L, "user@example.com", "유저")
+                    new EmailTargetDto(1L, "fail@example.com", "실패유저"),
+                    new EmailTargetDto(2L, "success@example.com", "성공유저")
             );
             Chunk<EmailTargetDto> chunk = new Chunk<>(items);
 
-            when(emailSendService.send(items, targetGroup))
-                    .thenReturn(new EmailSendResult(targetGroup, 1, false, "Connection refused"));
+            doThrow(new RuntimeException("SES error"))
+                    .doNothing()
+                    .when(sesEmailSender).send(anyString(), anyString(), anyString(), eq("HTML"));
 
-            // when & then
-            assertThatThrownBy(() -> writer.write(chunk))
-                    .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("이메일 발송 실패")
-                    .hasMessageContaining("Connection refused");
+            // when & then - 예외가 throw되지 않음 (개별 실패는 전체 Job 중단 안 함)
+            assertThatCode(() -> writer.write(chunk)).doesNotThrowAnyException();
+
+            // 첫 번째: FAILED, 두 번째: SENT
+            verify(emailLogService).save(eq(items.get(0)), eq(targetGroup), anyString(), anyString(), eq(EmailLogStatus.FAILED), anyString());
+            verify(emailLogService).save(eq(items.get(1)), eq(targetGroup), anyString(), anyString(), eq(EmailLogStatus.SENT), isNull());
         }
     }
 }

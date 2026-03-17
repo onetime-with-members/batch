@@ -513,7 +513,7 @@ class ReaderSqlVerificationTest extends DatabaseTestConfig {
         }
 
         @Test
-        @DisplayName("여러 이벤트의 CREATOR라도 DISTINCT로 한 번만 조회된다")
+        @DisplayName("여러 이벤트의 CREATOR라도 EXISTS 덕분에 한 번만 조회된다")
         void shouldReturnDistinctUsers() {
             jdbcTemplate.update(
                     "INSERT INTO users (users_id, email, nickname, status) VALUES (?, ?, ?, ?)",

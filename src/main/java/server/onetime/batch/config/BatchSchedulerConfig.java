@@ -2,7 +2,9 @@ package server.onetime.batch.config;
 
 import java.time.Instant;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.Job;
+import org.springframework.batch.core.JobExecution;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.JobParametersInvalidException;
@@ -46,8 +48,12 @@ public class BatchSchedulerConfig {
                 .addLong("timestamp", Instant.now().toEpochMilli())
                 .toJobParameters();
         try {
-            jobLauncher.run(job, params);
-            log.info("[{}] 배치 실행 완료", jobName);
+            JobExecution execution = jobLauncher.run(job, params);
+            if (execution.getStatus() == BatchStatus.COMPLETED) {
+                log.info("[{}] 배치 실행 완료", jobName);
+            } else {
+                log.warn("[{}] 배치 실행 종료 - 상태: {}", jobName, execution.getStatus());
+            }
         } catch (JobExecutionAlreadyRunningException e) {
             log.warn("[{}] 배치가 이미 실행 중입니다", jobName);
         } catch (JobInstanceAlreadyCompleteException e) {

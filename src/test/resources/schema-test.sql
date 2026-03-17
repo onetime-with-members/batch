@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS email_logs (
     user_id       BIGINT       NOT NULL,
     recipient     VARCHAR(255) NOT NULL,
     subject       VARCHAR(500) NOT NULL,
+    content       TEXT,
     content_type  VARCHAR(10),
     status        VARCHAR(20)  NOT NULL,
     error_message TEXT,

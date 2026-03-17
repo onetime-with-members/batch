@@ -1,6 +1,7 @@
 package server.onetime.batch.constant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -44,11 +45,8 @@ class TargetGroupTest {
     void shouldNotBeInstantiable() throws Exception {
         Constructor<TargetGroup> constructor = TargetGroup.class.getDeclaredConstructor();
         constructor.setAccessible(true);
-        try {
-            constructor.newInstance();
-            // private constructor 호출은 성공하지만, 유틸리티 패턴 확인
-        } catch (InvocationTargetException e) {
-            // 예외가 발생하면 더 강력한 방어가 있는 것
-        }
+        assertThatThrownBy(constructor::newInstance)
+                .isInstanceOf(InvocationTargetException.class)
+                .hasCauseInstanceOf(UnsupportedOperationException.class);
     }
 }

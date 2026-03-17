@@ -4,7 +4,7 @@ spring:
 
   batch:
     jdbc:
-      initialize-schema: always
+      initialize-schema: never
     job:
       enabled: false  # 스케줄러로 실행하므로 자동 실행 비활성화
 
@@ -16,11 +16,28 @@ spring:
         dialect: org.hibernate.dialect.MySQLDialect
     open-in-view: false
 
-# 백엔드 API
-backend:
-  api:
-    base-url: http://localhost:8080
-    admin-key: ""
+  cloud:
+    aws:
+      credentials:
+        access-key: ${AWS_ACCESS_KEY_ID}
+        secret-key: ${AWS_SECRET_ACCESS_KEY}
+      region:
+        static: ap-northeast-2
+      sqs:
+        enabled: true
+        listener:
+          max-concurrent-messages: 10
+          max-messages-per-poll: 10
+          acknowledgement-mode: on-success
+
+# AWS SES
+aws:
+  ses:
+    region: ${AWS_SES_REGION:ap-northeast-2}
+    from-email: ${AWS_SES_FROM_EMAIL:no-reply@onetime-with-members.com}
+    rate-limit-delay-ms: 100
+  sqs:
+    email-queue-name: ${AWS_SQS_EMAIL_QUEUE_NAME:}
 
 # 배치 스케줄
 batch:
