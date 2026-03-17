@@ -1,6 +1,7 @@
 package server.onetime.batch.repository.entity;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -62,7 +63,7 @@ public class EmailLog {
         this.status = status;
         this.errorMessage = errorMessage;
         this.targetGroup = targetGroup;
-        this.sentAt = LocalDateTime.now();
+        this.sentAt = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
     }
 
     public void updateStatus(String status, String errorMessage) {

@@ -10,6 +10,7 @@ public final class EmailLogStatus {
     }
 
     public static final String QUEUED = "QUEUED";
+    public static final String PROCESSING = "PROCESSING";
     public static final String SENT = "SENT";
     public static final String FAILED = "FAILED";
 }

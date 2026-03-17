@@ -52,15 +52,18 @@ public class VipThanksJobConfig {
                 .name("vipThanksReader")
                 .dataSource(dataSource)
                 .selectClause("SELECT u.users_id, u.email, u.nickname")
-                .fromClause("FROM users u")
+                .fromClause("""
+                        FROM users u
+                        JOIN (
+                            SELECT ep.users_id
+                            FROM event_participations ep
+                            WHERE ep.event_status IN ('CREATOR', 'CREATOR_AND_PARTICIPANT')
+                            GROUP BY ep.users_id
+                            HAVING COUNT(ep.event_participations_id) >= 5
+                        ) vip ON vip.users_id = u.users_id
+                        """)
                 .whereClause("""
                         WHERE u.status = 'ACTIVE'
-                          AND (
-                              SELECT COUNT(ep.event_participations_id)
-                              FROM event_participations ep
-                              WHERE ep.users_id = u.users_id
-                                AND ep.event_status IN ('CREATOR', 'CREATOR_AND_PARTICIPANT')
-                          ) >= 5
                           AND NOT EXISTS (
                               SELECT 1 FROM email_logs el
                               WHERE el.user_id = u.users_id AND el.target_group = 'vip_thanks'

@@ -42,6 +42,7 @@ public class EmailLogService {
         return emailLogRepository.findByIdForUpdate(emailLogId)
                 .map(emailLog -> {
                     if (EmailLogStatus.QUEUED.equals(emailLog.getStatus())) {
+                        emailLog.updateStatus(EmailLogStatus.PROCESSING, null);
                         return true;
                     }
                     log.debug("[EmailLog] 이미 처리된 로그 - id: {}, status: {}", emailLogId, emailLog.getStatus());

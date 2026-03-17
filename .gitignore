@@ -47,9 +47,12 @@ logs/
 src/main/resources/application-local.yml
 
 ### docs ###
-CLAUDE.md
 HANDOFF.md
-/docs
+docs/sql/
+docs/security/
+
+### Claude Code ###
+.claude
 
 ### Serena ###
 .serena
